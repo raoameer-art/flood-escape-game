@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0c1937">
+<link rel="manifest" href="manifest.json">
+<title>Flood Escape - Survival</title>
+<style>
+*{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c1937;color:white;font-family:Arial,sans-serif;touch-action:none}
+#wrap{height:100dvh;display:flex;align-items:center;justify-content:center}
+canvas{display:block;width:100vw;height:auto;max-height:100dvh;object-fit:contain;background:#0c1937;touch-action:none}
+#controls{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:0;right:0;display:none;justify-content:space-between;padding:0 16px;pointer-events:none}
+.group{display:flex;gap:12px;pointer-events:auto}
+button{border:2px solid #fff;border-radius:15px;background:#23568c;color:white;font-size:25px;font-weight:bold;min-width:68px;height:64px;opacity:.88;touch-action:none}
+#jump{background:#168d68;min-width:90px;font-size:17px}
+#hint{position:fixed;top:8px;left:0;right:0;text-align:center;font-size:12px;color:#b8d9ff;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game" width="1000" height="600"></canvas></div>
+<div id="hint">Rotate your phone to landscape for the best experience</div>
+<div id="controls">
+ <div class="group"><button id="left">◀</button><button id="right">▶</button></div>
+ <div class="group"><button id="jump">JUMP</button></div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const W=1000,H=600;
+let state='menu',score=0,waterY=590,waterSpeed=.20,vy=0,onGround=false;
+let player={x:60,y:470,w:35,h:50};
+const platforms=[{x:0,y:550,w:240,h:50},{x:270,y:470,w:160,h:20},{x:460,y:390,w:160,h:20},{x:650,y:310,w:160,h:20},{x:840,y:390,w:160,h:20}];
+const exit={x:920,y:340,w:45,h:50};
+let coins=[];
+function reset(){player={x:60,y:470,w:35,h:50};vy=0;onGround=false;waterY=590;score=0;coins=[{x:320,y:425},{x:510,y:345},{x:700,y:265},{x:890,y:345}];}
+reset();
+const keys={left:false,right:false};
+function bindButton(id,key){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,e=>{keys[key]=false}));}
+bindButton('left','left');bindButton('right','right');
+document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();if(state==='playing'&&onGround){vy=-14;onGround=false;}});
+function hit(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;}
+function text(t,size,color,x,y){ctx.fillStyle=color;ctx.font=`bold ${size}px Arial`;ctx.textAlign='center';ctx.fillText(t,x,y);}
+function background(){
+ ctx.fillStyle='#0c1937';ctx.fillRect(0,0,W,H);
+ for(let x=30;x<W;x+=100){ctx.fillStyle='#415a82';ctx.beginPath();ctx.arc(x,65+(x%70),2,0,Math.PI*2);ctx.fill();}
+ for(let x=0;x<W;x+=130){let h=100+(x%4)*35;ctx.fillStyle='#142646';ctx.fillRect(x,550-h,85,h);for(let y=450-h;y<520;y+=35){ctx.fillStyle='#375f87';ctx.fillRect(x+15,y,10,12);}}
+}
+function drawPlayer(){
+ ctx.fillStyle='#28dcf0';ctx.fillRect(player.x,player.y,player.w,player.h);
+ ctx.fillStyle='white';ctx.beginPath();ctx.arc(player.x+25,player.y+14,4,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#101a30';ctx.beginPath();ctx.arc(player.x+26,player.y+14,2,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#ffd232';ctx.fillRect(player.x-5,player.y+15,8,22);
+}
+function drawGame(){
+ background();
+ platforms.forEach(p=>{ctx.fillStyle='#64738a';ctx.fillRect(p.x,p.y,p.w,p.h);ctx.fillStyle='#28dcf0';ctx.fillRect(p.x,p.y,p.w,5);});
+ coins.forEach(c=>{ctx.fillStyle='#ffd232';ctx.beginPath();ctx.arc(c.x,c.y,11,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff596';ctx.beginPath();ctx.arc(c.x,c.y,5,0,Math.PI*2);ctx.fill();});
+ ctx.fillStyle='#28dc78';ctx.fillRect(exit.x,exit.y,exit.w,exit.h);text('SAFE',14,'#101a30',exit.x+exit.w/2,exit.y+30);
+ drawPlayer();
+ ctx.fillStyle='#1978dc';ctx.fillRect(0,waterY,W,H-waterY);ctx.fillStyle='#28dcf0';ctx.fillRect(0,waterY,W,4);
+ ctx.textAlign='left';ctx.fillStyle='white';ctx.font='bold 25px Arial';ctx.fillText('SCORE: '+score,20,34);
+ ctx.fillStyle='#28dcf0';ctx.font='bold 18px Arial';ctx.fillText('WATER RISING!',20,62);
+}
+function update(){
+ if(keys.left)player.x-=5;if(keys.right)player.x+=5;
+ player.x=Math.max(0,Math.min(W-player.w,player.x));
+ let oldBottom=player.y+player.h;
+ vy+=.65;player.y+=vy;onGround=false;
+ for(const p of platforms){if(hit(player,p)&&vy>=0&&oldBottom<=p.y+5){player.y=p.y-player.h;vy=0;onGround=true;}}
+ waterY-=waterSpeed;
+ coins=coins.filter(c=>{let r={x:c.x-9,y:c.y-9,w:18,h:18};if(hit(player,r)){score+=10;return false;}return true;});
+ if(player.y+player.h>=waterY||player.y>H)state='over';
+ if(hit(player,exit))state='won';
+}
+function buttonBox(x,y,w,h,label,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);ctx.strokeStyle='white';ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);text(label,25,'white',x+w/2,y+h/2+9);}
+function frame(){
+ if(state==='menu'){
+  background();text('FLOOD ESCAPE',58,'#28dcf0',500,205);text('SURVIVE THE RISING WATER',26,'white',500,265);
+  buttonBox(390,330,220,65,'START GAME','#28dc78');text('Tap START to play',19,'#ffd232',500,445);
+ }else if(state==='playing'){
+  update();drawGame();
+  // Touch controls are drawn on canvas too, so they remain visible in landscape.
+  buttonBox(20,490,85,80,'◀','#23568c');buttonBox(120,490,85,80,'▶','#23568c');buttonBox(875,480,105,90,'JUMP','#168d68');
+ }else{
+  background();
+  if(state==='over'){text('GAME OVER',58,'#f04141',500,220);text('The flood caught you!',27,'white',500,290);}
+  else{text('YOU SURVIVED!',55,'#28dc78',500,220);text('Congratulations!',27,'white',500,290);}
+  text('Final Score: '+score,27,'#ffd232',500,345);buttonBox(370,390,260,65,'PLAY AGAIN','#168d68');
+ }
+ requestAnimationFrame(frame);
+}
+function canvasPoint(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+let activePointers=new Map();
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();const p=canvasPoint(e);activePointers.set(e.pointerId,p);if(state==='menu'&&p.x>=390&&p.x<=610&&p.y>=330&&p.y<=395){reset();state='playing';}else if((state==='over'||state==='won')&&p.x>=370&&p.x<=630&&p.y>=390&&p.y<=455){reset();state='playing';}else if(state==='playing'){if(p.y>=480&&p.x>=850){if(onGround){vy=-14;onGround=false;}}}});
+canvas.addEventListener('pointermove',e=>{if(activePointers.has(e.pointerId))activePointers.set(e.pointerId,canvasPoint(e));});
+canvas.addEventListener('pointerup',e=>activePointers.delete(e.pointerId));
+canvas.addEventListener('pointercancel',e=>activePointers.delete(e.pointerId));
+// Canvas lower-left/right areas also support touch movement.
+function touchMove(){if(state!=='playing')return;for(const p of activePointers.values()){if(p.y>=480&&p.x<110)player.x-=5;if(p.y>=480&&p.x>=110&&p.x<220)player.x+=5;}}
+const oldUpdate=update;update=function(){touchMove();oldUpdate();};
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=true;if(e.key==='ArrowRight'||e.key==='d')keys.right=true;if((e.key===' '||e.key==='ArrowUp')&&state==='playing'&&onGround){vy=-14;onGround=false;}if(e.key===' '&&state==='menu'){reset();state='playing';}if(e.key==='r'&&(state==='over'||state==='won')){reset();state='playing';}});
+document.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=false;if(e.key==='ArrowRight'||e.key==='d')keys.right=false;});
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
+document.getElementById('controls').style.display='none';
+frame();
+</script>
+</body>
+</html>
